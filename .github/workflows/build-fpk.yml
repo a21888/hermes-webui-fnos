@@ -55,7 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.upstream.outputs.version }}
-          FORCE: ${{ inputs.force }}
+          FORCE: ${{ toJSON(inputs.force || false) }}
         run: |
           set -euo pipefail
           # 统一使用 4 段递增版本 0.52.797.N，避免 fnOS 把 -2/-10 误判为降级。
@@ -68,6 +68,7 @@ jobs:
           echo "package_version=$TAG" >> "$GITHUB_OUTPUT"
           echo "package_revision=$REVISION" >> "$GITHUB_OUTPUT"
           EXISTS=$(echo "$RELEASES_JSON" | jq --arg t "v${TAG}" 'any(.[]; .tag_name == $t)')
+          echo "LAST=$LAST REVISION=$REVISION TAG=$TAG EXISTS=$EXISTS FORCE=$FORCE" >&2
           if [ "$EXISTS" = "true" ] && [ "$FORCE" != "true" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
