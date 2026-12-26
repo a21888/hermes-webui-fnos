@@ -13,7 +13,7 @@ VISIBILITY="${2:-public}"
 
 python3 scripts/secret-scan.py
 git init -b main 2>/dev/null || true
-git add .gitignore .github README.md docs LICENSE packaging scripts tools UPSTREAM-LICENSE
+git add .gitignore .github README.md README-上传GitHub.md docs LICENSE packaging scripts UPSTREAM-LICENSE
 if ! git diff --cached --quiet; then
     git -c user.name="${GIT_AUTHOR_NAME:-hermes-webui-fnos-builder}" \
         -c user.email="${GIT_AUTHOR_EMAIL:-builder@localhost}" \
