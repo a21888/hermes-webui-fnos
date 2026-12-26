@@ -136,7 +136,7 @@ with tarfile.open(out, "w:gz", format=tarfile.GNU_FORMAT) as tar:
             tar.add(p, arcname=p.relative_to(root).as_posix(), recursive=False)
 PY
 
-sha256sum "$ARTIFACT" > "$ARTIFACT.sha256"
+(cd "$OUTPUT_DIR" && sha256sum "$(basename "$ARTIFACT")" > "$(basename "$ARTIFACT").sha256")
 {
     echo "ARTIFACT=$ARTIFACT"
     echo "VERSION=$VERSION"
