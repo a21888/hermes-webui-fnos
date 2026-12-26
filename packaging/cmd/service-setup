@@ -4,14 +4,15 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 APP_DIR="${TRIM_APPDEST_OVERRIDE:-$TRIM_APPDEST}"
 ETC_DIR="${TRIM_PKGETC_OVERRIDE:-$TRIM_PKGETC}"
 VAR_DIR="${TRIM_PKGVAR_OVERRIDE:-$TRIM_PKGVAR}"
-HERMES_HOME=/root/.hermes
-HERMES_AGENT="$HERMES_HOME/hermes-agent"
-HERMES_PYTHON=$(find "$HERMES_HOME/tools" -path '*/bin/python3' -print -quit 2>/dev/null)
+AGENT_HOME="${HERMES_HOME_DIR_OVERRIDE:-/root/.hermes}"
+AGENT_DIR="${HERMES_AGENT_DIR_OVERRIDE:-$AGENT_HOME/hermes-agent}"
+HERMES_PYTHON="${HERMES_PYTHON_OVERRIDE:-$(find "$AGENT_HOME/tools" -path '*/bin/python3' -print -quit 2>/dev/null)}"
+WORKSPACE_DIR="${WORKSPACE_DIR_OVERRIDE:-/root/workspace}"
 
 service_postinst() {
     [ -n "$HERMES_PYTHON" ] && [ -x "$HERMES_PYTHON" ] || { echo "未找到 Hermes 托管 Python。" >&2; return 1; }
-    [ -f "$HERMES_AGENT/run_agent.py" ] || { echo "未找到 $HERMES_AGENT/run_agent.py。" >&2; return 1; }
-    mkdir -p /root/workspace "$VAR_DIR"
+    [ -f "$AGENT_DIR/run_agent.py" ] || { echo "未找到 $AGENT_DIR/run_agent.py。" >&2; return 1; }
+    mkdir -p "$WORKSPACE_DIR" "$VAR_DIR"
     if [ -n "$wizard_webui_password" ]; then
         printf 'HERMES_WEBUI_PASSWORD=%q\n' "$wizard_webui_password" > "$ETC_DIR/webui-password.env"
         chmod 600 "$ETC_DIR/webui-password.env"
@@ -20,6 +21,16 @@ service_postinst() {
         return 1
     fi
     cp "$APP_DIR/fnos-start.sh.template" "$APP_DIR/fnos-start.sh"
+    {
+        printf 'export TRIM_APPDEST_OVERRIDE=%q\n' "$APP_DIR"
+        printf 'export TRIM_PKGETC_OVERRIDE=%q\n' "$ETC_DIR"
+        printf 'export HERMES_HOME_DIR_OVERRIDE=%q\n' "$AGENT_HOME"
+        printf 'export HERMES_AGENT_DIR_OVERRIDE=%q\n' "$AGENT_DIR"
+        printf 'export HERMES_PYTHON_OVERRIDE=%q\n' "$HERMES_PYTHON"
+        printf 'export WORKSPACE_DIR_OVERRIDE=%q\n' "$WORKSPACE_DIR"
+        printf 'export HERMES_WEBUI_PYTHON=%q\n' "$HERMES_PYTHON"
+    } > "$ETC_DIR/runtime-paths.env"
+    chmod 600 "$ETC_DIR/runtime-paths.env"
     sed -i "s|__HERMES_PYTHON__|$HERMES_PYTHON|" "$APP_DIR/fnos-start.sh"
     chmod 700 "$APP_DIR/fnos-start.sh"
 }

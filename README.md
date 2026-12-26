@@ -15,7 +15,7 @@
   2. 固定 SHA256 的 Python 3.12.11 运行时下载与校验。
   3. 上游标签提交记录（`UPSTREAM_VERSION` 写入 `app.tgz`）。
   4. 离线包结构、`app.tgz` MD5、`app/ui/config` 桌面入口与敏感文件检查（`scripts/verify.py`）。
-  5. 隔离目录与测试端口 `18787` 的生命周期测试（`scripts/test-lifecycle.sh`），测试后自动清理。
+  5. 隔离目录与随机空闲端口的生命周期测试（`scripts/test-lifecycle.sh`），测试后自动清理。
 - 产物发布到本仓库 **Releases**，同时保留 14 天 Actions Artifact。
 
 ## 在飞牛上安装或更新
