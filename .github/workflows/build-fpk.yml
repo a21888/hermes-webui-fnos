@@ -61,13 +61,13 @@ jobs:
           # 统一使用 4 段递增版本 0.52.797.N，避免 fnOS 把 -2/-10 误判为降级。
           BASE="${VERSION#v}"
           RELEASES_JSON=$(gh api --method GET "repos/${{ github.repository }}/releases?per_page=100")
-          LAST=$(echo "$RELEASES_JSON" | jq --arg p "v$BASE." "[.[] | select(.tag_name | startswith($p)) | (.tag_name | split(\".\")[3] | tonumber)] | max // 0")
+          LAST=$(jq --arg p "v$BASE." '[.[] | select(.tag_name | startswith($p)) | (.tag_name | split(".")[3] | tonumber)] | max // 0' <<<"$RELEASES_JSON")
           case "$LAST" in ''|*[!0-9]*) echo "读取已有 Release 版本失败: $LAST" >&2; exit 1 ;; esac
           REVISION=$((LAST + 1))
           TAG="${BASE}.${REVISION}"
           echo "package_version=$TAG" >> "$GITHUB_OUTPUT"
           echo "package_revision=$REVISION" >> "$GITHUB_OUTPUT"
-          EXISTS=$(echo "$RELEASES_JSON" | jq --arg t "v${TAG}" 'any(.[]; .tag_name == $t)')
+          EXISTS=$(jq --arg t "v$TAG" 'any(.[]; .tag_name == $t)' <<<"$RELEASES_JSON")
           echo "LAST=$LAST REVISION=$REVISION TAG=$TAG EXISTS=$EXISTS FORCE=$FORCE" >&2
           if [ "$EXISTS" = "true" ] && [ "$FORCE" != "true" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
