@@ -1,0 +1,17 @@
+#!/bin/bash
+set -a
+. "${TRIM_PKGETC_OVERRIDE:-/var/apps/hermes-webui/etc}/webui-password.env"
+APP_DIR="${TRIM_APPDEST_OVERRIDE:-/var/apps/hermes-webui/target}"
+set +a
+export HOME=/root
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export HERMES_HOME=/root/.hermes
+export HERMES_WEBUI_AGENT_DIR=/root/.hermes/hermes-agent
+export HERMES_WEBUI_PYTHON='__HERMES_PYTHON__'
+export HERMES_WEBUI_STATE_DIR="${HERMES_WEBUI_STATE_DIR_OVERRIDE:-/root/.hermes/webui}"
+export HERMES_WEBUI_DEFAULT_WORKSPACE=/root/workspace
+export HERMES_WEBUI_SERVER_CWD=/root/workspace
+export HERMES_WEBUI_HOST=0.0.0.0
+export HERMES_WEBUI_PORT="${HERMES_WEBUI_PORT_OVERRIDE:-8787}"
+cd /root/workspace || exit 1
+exec "$HERMES_WEBUI_PYTHON" "$APP_DIR/server.py"

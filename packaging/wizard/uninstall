@@ -1,0 +1,11 @@
+[
+    {
+        "stepTitle": "卸载 Hermes WebUI",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "卸载只删除 WebUI 本体与运行环境，不删除 /root/.hermes 中的 Hermes 配置、模型密钥、记忆、技能或会话。网页专有设置默认保留，便于重装。"
+            }
+        ]
+    }
+]

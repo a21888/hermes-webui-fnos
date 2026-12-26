@@ -1,0 +1,15 @@
+.cache/
+dist/
+*.fpk
+*.fpk.sha256
+*.pyc
+__pycache__/
+.venv/
+.env
+*.env
+!*.env.example
+auth.json
+state.db
+settings.json
+*.key
+*.pem

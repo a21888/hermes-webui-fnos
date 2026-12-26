@@ -1,0 +1,14 @@
+{
+    ".url": {
+        "hermes-webui.Application": {
+            "title": "Hermes WebUI",
+            "desc": "本机 Hermes Agent 的完整网页界面",
+            "icon": "images/{0}.png",
+            "type": "url",
+            "port": "8787",
+            "protocol": "http",
+            "url": "/",
+            "allUsers": false
+        }
+    }
+}

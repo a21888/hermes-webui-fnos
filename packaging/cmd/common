@@ -1,0 +1,47 @@
+#!/bin/bash
+set -e
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+APP_DIR="${TRIM_APPDEST_OVERRIDE:-$TRIM_APPDEST}"
+ETC_DIR="${TRIM_PKGETC_OVERRIDE:-$TRIM_PKGETC}"
+LOG_FILE="$TRIM_PKGVAR/hermes-webui.log"
+PID_FILE="$TRIM_PKGVAR/hermes-webui.pid"
+mkdir -p "$TRIM_PKGVAR"
+
+status_daemon() {
+    [ -r "$PID_FILE" ] || return 1
+    local pid
+    pid=$(cat "$PID_FILE")
+    case "$pid" in (*[!0-9]*|'') return 1 ;; esac
+    kill -0 "$pid" 2>/dev/null
+}
+
+start_daemon() {
+    status_daemon && return 0
+    service_prestart || return 1
+    cd /root/workspace || return 1
+    bash "$APP_DIR/fnos-start.sh" >> "$LOG_FILE" 2>&1 &
+    echo "$!" > "$PID_FILE"
+    local i
+    for i in $(seq 1 45); do
+        if curl -fsS --max-time 2 "http://127.0.0.1:${HERMES_WEBUI_HEALTH_PORT:-8787}/health" 2>/dev/null | grep -q '"status"[[:space:]]*:[[:space:]]*"ok"'; then
+            return 0
+        fi
+        status_daemon || { echo "WebUI 启动失败，请检查 $LOG_FILE" >&2; return 1; }
+        sleep 1
+    done
+    echo "WebUI 未在 45 秒内通过健康检查，请检查 $LOG_FILE" >&2
+    return 1
+}
+
+stop_daemon() {
+    if status_daemon; then
+        kill -TERM "$(cat "$PID_FILE")" 2>/dev/null || true
+        local i
+        for i in $(seq 1 30); do
+            status_daemon || break
+            sleep 1
+        done
+        status_daemon && kill -KILL "$(cat "$PID_FILE")" 2>/dev/null || true
+    fi
+    rm -f "$PID_FILE"
+}

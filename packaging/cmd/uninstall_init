@@ -1,0 +1,4 @@
+#!/bin/bash
+. "$(dirname "$0")/common"
+stop_daemon
+exit 0

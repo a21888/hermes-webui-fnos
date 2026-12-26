@@ -1,0 +1,30 @@
+#!/bin/bash
+set -e
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+APP_DIR="${TRIM_APPDEST_OVERRIDE:-$TRIM_APPDEST}"
+ETC_DIR="${TRIM_PKGETC_OVERRIDE:-$TRIM_PKGETC}"
+VAR_DIR="${TRIM_PKGVAR_OVERRIDE:-$TRIM_PKGVAR}"
+HERMES_HOME=/root/.hermes
+HERMES_AGENT="$HERMES_HOME/hermes-agent"
+HERMES_PYTHON=$(find "$HERMES_HOME/tools" -path '*/bin/python3' -print -quit 2>/dev/null)
+
+service_postinst() {
+    [ -n "$HERMES_PYTHON" ] && [ -x "$HERMES_PYTHON" ] || { echo "未找到 Hermes 托管 Python。" >&2; return 1; }
+    [ -f "$HERMES_AGENT/run_agent.py" ] || { echo "未找到 $HERMES_AGENT/run_agent.py。" >&2; return 1; }
+    mkdir -p /root/workspace "$VAR_DIR"
+    if [ -n "$wizard_webui_password" ]; then
+        printf 'HERMES_WEBUI_PASSWORD=%q\n' "$wizard_webui_password" > "$ETC_DIR/webui-password.env"
+        chmod 600 "$ETC_DIR/webui-password.env"
+    elif [ ! -s "$ETC_DIR/webui-password.env" ]; then
+        echo "首次安装必须设置登录密码。" >&2
+        return 1
+    fi
+    cp "$APP_DIR/fnos-start.sh.template" "$APP_DIR/fnos-start.sh"
+    sed -i "s|__HERMES_PYTHON__|$HERMES_PYTHON|" "$APP_DIR/fnos-start.sh"
+    chmod 700 "$APP_DIR/fnos-start.sh"
+}
+
+service_prestart() {
+    [ -r "$ETC_DIR/webui-password.env" ] || { echo "缺少网页登录密码配置。" >&2; return 1; }
+    [ -r "$APP_DIR/fnos-start.sh" ] || { echo "缺少启动脚本，请重新安装本应用。" >&2; return 1; }
+}

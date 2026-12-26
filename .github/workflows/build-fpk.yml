@@ -1,0 +1,147 @@
+name: 构建 Hermes WebUI fnOS 安装包
+
+on:
+  schedule:
+    # 每 6 小时检查一次上游正式稳定标签（忽略 exp-* 实验标签）。
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "指定上游版本（例如 v0.52.797），留空自动取最新稳定版"
+        required: false
+        type: string
+      force:
+        description: "即使 Release 已存在也强制重新构建"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hermes-webui-fpk-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: 检出打包脚本仓库（仅脱敏脚本与模板）
+        uses: actions/checkout@v4
+
+      - name: 检查仓库脱敏状态
+        run: python3 scripts/secret-scan.py
+
+      - name: 查询上游稳定版本
+        id: upstream
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "$REQUESTED_VERSION" ]; then
+            VERSION="$REQUESTED_VERSION"
+          else
+            VERSION=$(git -c http.version=HTTP/1.1 ls-remote --tags --refs https://github.com/nesquena/hermes-webui.git 'refs/tags/v*' \
+              | awk -F/ '$NF ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ {print $NF}' | sort -V | tail -n1)
+          fi
+          case "$VERSION" in v[0-9]*[0-9]) ;; *) echo "无效版本: $VERSION" >&2; exit 1 ;; esac
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "上游稳定版本: $VERSION"
+
+      - name: 计算递增包修订号并判断是否已发布
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.upstream.outputs.version }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          # 统一使用 4 段递增版本 0.52.797.N，避免 fnOS 把 -2/-10 误判为降级。
+          BASE="${VERSION#v}"
+          LAST=$(gh api "repos/${{ github.repository }}/releases?per_page=100" \
+            --jq "[.[] | select(.tag_name | startswith(\"$BASE.\")) | (.tag_name | split(\".\")[3] | tonumber)] | max // 0")
+          REVISION=$((LAST + 1))
+          TAG="${BASE}.${REVISION}"
+          echo "package_version=$TAG" >> "$GITHUB_OUTPUT"
+          echo "package_revision=$REVISION" >> "$GITHUB_OUTPUT"
+          if gh release view "v${TAG}" >/dev/null 2>&1 && [ "$FORCE" != "true" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 恢复运行时下载缓存
+        if: steps.release.outputs.skip != 'true'
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: hermes-webui-python-3.12.11-20250918-v1
+
+      - name: 构建 .fpk 安装包
+        if: steps.release.outputs.skip != 'true'
+        env:
+          PACKAGE_REVISION: ${{ steps.release.outputs.package_revision }}
+        run: bash scripts/build.sh "${{ steps.upstream.outputs.version }}"
+
+      - name: 离线结构、桌面入口与敏感文件检查
+        if: steps.release.outputs.skip != 'true'
+        run: |
+          FPK=$(grep '^ARTIFACT=' dist/build.env | cut -d= -f2)
+          python3 scripts/verify.py "$FPK"
+
+      - name: 生命周期隔离测试
+        if: steps.release.outputs.skip != 'true'
+        run: |
+          FPK=$(grep '^ARTIFACT=' dist/build.env | cut -d= -f2)
+          bash scripts/test-lifecycle.sh "$FPK"
+
+      - name: 上传构建产物（临时保存 14 天）
+        if: steps.release.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hermes-webui-${{ steps.release.outputs.package_version }}-x86
+          path: |
+            dist/*.fpk
+            dist/*.sha256
+          retention-days: 14
+
+      - name: 发布 GitHub Release
+        if: steps.release.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.release.outputs.package_version }}
+          UPSTREAM_VERSION: ${{ steps.upstream.outputs.version }}
+        run: |
+          set -euo pipefail
+          FPK=$(grep '^ARTIFACT=' dist/build.env | cut -d= -f2)
+          COMMIT=$(grep '^UPSTREAM_COMMIT=' dist/build.env | cut -d= -f2)
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          tag = os.environ["TAG"]
+          version = os.environ["UPSTREAM_VERSION"]
+          body = f"""### Hermes WebUI for fnOS
+
+          - 上游稳定版本：`{version}`
+          - fnOS 包版本：`{tag[1:]}`（x86_64 原生包）
+          - 已验证：离线结构/校验和/桌面入口检查、生命周期隔离启动与停止测试。
+
+          ### 安装与更新
+
+          在飞牛「应用中心 → 设置 → 手动安装应用」上传本 Release 的 `.fpk`，或在 SSH 中执行：
+
+          ```bash
+          appcenter-cli install-fpk hermes-webui_{tag[1:]}_x86.fpk
+          appcenter-cli start hermes-webui
+          ```
+
+          安装/更新后会使用现有 `/root/.hermes` 配置、模型、技能、记忆和会话。安装向导需设置至少 12 位网页密码；更新时沿用原密码。
+          """
+          Path(os.environ["RUNNER_TEMP"], "release-notes.md").write_text(body, encoding="utf-8")
+          PY
+          gh release create "$TAG" "$FPK" "${FPK}.sha256" \
+            --title "Hermes WebUI $UPSTREAM_VERSION (fnOS $TAG)" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --target main
