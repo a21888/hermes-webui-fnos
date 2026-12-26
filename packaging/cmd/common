@@ -18,7 +18,7 @@ status_daemon() {
 start_daemon() {
     status_daemon && return 0
     service_prestart || return 1
-    cd /root/workspace || return 1
+    cd "${WORKSPACE_DIR_OVERRIDE:-/root/workspace}" || return 1
     bash "$APP_DIR/fnos-start.sh" >> "$LOG_FILE" 2>&1 &
     echo "$!" > "$PID_FILE"
     local i
