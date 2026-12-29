@@ -4,6 +4,13 @@ on:
   schedule:
     # 每 6 小时检查一次上游正式稳定标签（忽略 exp-* 实验标签）。
     - cron: "23 */6 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "packaging/**"
+      - "scripts/build.sh"
+      - "scripts/verify.py"
+      - "scripts/test-lifecycle.sh"
   workflow_dispatch:
     inputs:
       version:
@@ -55,7 +62,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.upstream.outputs.version }}
-          FORCE: ${{ toJSON(inputs.force || false) }}
+          FORCE: ${{ github.event_name == 'push' || inputs.force || false }}
         run: |
           set -euo pipefail
           # 统一使用 4 段递增版本 0.52.797.N，避免 fnOS 把 -2/-10 误判为降级。
@@ -67,10 +74,12 @@ jobs:
           TAG="${BASE}.${REVISION}"
           echo "package_version=$TAG" >> "$GITHUB_OUTPUT"
           echo "package_revision=$REVISION" >> "$GITHUB_OUTPUT"
-          EXISTS=$(jq --arg t "v$TAG" 'any(.[]; .tag_name == $t)' <<<"$RELEASES_JSON")
-          echo "LAST=$LAST REVISION=$REVISION TAG=$TAG EXISTS=$EXISTS FORCE=$FORCE" >&2
-          if [ "$EXISTS" = "true" ] && [ "$FORCE" != "true" ]; then
+          # 定时检查时，只要该上游版本已有任一 Release 就跳过，避免每 6 小时重复打包。
+          HAS_BASE=$(jq --arg p "v$BASE." 'any(.[]; .tag_name | startswith($p))' <<<"$RELEASES_JSON")
+          echo "LAST=$LAST REVISION=$REVISION TAG=$TAG HAS_BASE=$HAS_BASE FORCE=$FORCE" >&2
+          if [ "$HAS_BASE" = "true" ] && [ "$FORCE" != "true" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "上游 $VERSION 已有 Release，本次跳过。"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
